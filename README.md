@@ -57,7 +57,7 @@ android/
   app/src/test/                 ViewModel tests + Robolectric screen tests
   app/src/sharedTest/           robots + end-to-end flows, run on the JVM *and* on the emulator
 scripts/check_ios_coverage.py   iOS coverage gate
-.github/workflows/              ios.yml, android.yml
+.github/workflows/              ci.yml
 ```
 
 ## Architecture
@@ -148,17 +148,23 @@ in sync with this list.
 
 There's no deployment: nothing is signed, uploaded or published. The pipelines only build and test.
 
-- **`.github/workflows/ios.yml`**
-  - Runs on macOS, on changes under `ios/**`.
-  - Steps: `swift test`, then `xcodegen generate`, then the unit tests and the UI tests on the newest
-    available iPhone simulator, then the UI-only gate, then a merge and the overall gate.
-  - Uploads the `.xcresult` bundles, which include screenshots of failures.
-- **`.github/workflows/android.yml`**, on changes under `android/**`:
-  - `build-test` (Ubuntu): `lint test koverVerify koverHtmlReport assembleDebug`. Uploads the APK and
-    the test, lint and Kover reports.
-  - `ui-tests` (Ubuntu + KVM, API 34 emulator via `reactivecircus/android-emulator-runner`):
-    `connectedDebugAndroidTest createDebugAndroidTestCoverageReport uiCoverageVerify`. Uploads the
-    instrumented test reports and the JaCoCo report.
+One workflow, **`.github/workflows/ci.yml`**, runs on every pull request and on pushes to `develop`
+and `main`:
+- `changes` checks which files changed (`dorny/paths-filter`) and only the affected platforms' jobs run:
+  `ios/**` or `scripts/check_ios_coverage.py` for iOS, `android/**` for Android, and both when
+  `ci.yml` itself changes.
+- `ios-unit` (macOS): `swift test`, `xcodegen generate`, then the unit tests on the newest available
+  iPhone simulator. Uploads `UnitTests.xcresult`.
+- `ios-ui` (macOS): the UI tests, the UI-only gate, then a merge with the unit bundle and the overall
+  gate. Uploads the `.xcresult` bundles, which include screenshots of failures.
+- `android-unit` (Ubuntu): `lint test koverVerify koverHtmlReport assembleDebug`. Uploads the APK and
+  the test, lint and Kover reports.
+- `android-ui` (Ubuntu + KVM, API 34 emulator via `reactivecircus/android-emulator-runner`):
+  `connectedDebugAndroidTest createDebugAndroidTestCoverageReport uiCoverageVerify`. Uploads the
+  instrumented test reports and the JaCoCo report.
+- **`Unit tests`** and **`UI tests`** are the two checks the "Protect develop" and "Protect main"
+  rulesets require. Each passes when its platform jobs passed or were skipped, and fails if any of them (or
+  `changes`) failed or was cancelled, so docs-only PRs aren't blocked.
 
 GitHub Actions is free for public repositories. Private repositories get a monthly minutes allowance,
 and macOS minutes use it up about 10× faster. The iOS UI tests take about 15 minutes.

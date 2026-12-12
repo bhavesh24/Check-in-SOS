@@ -1,6 +1,6 @@
 #!/bin/sh
-# PreToolUse hook (Bash): block `git push` to main or develop.
-# Both branches are protected on GitHub too; push a feature branch and open a PR.
+# PreToolUse hook (Bash): block `git commit` and `git push` on develop or main.
+# Both branches are also protected on GitHub; work on feature/<name> or fix/<name> and open a PR.
 # Exit 2 blocks the tool call and shows stderr to Claude.
 
 exec python3 -c '
@@ -17,8 +17,8 @@ cwd = data.get("cwd") or None
 
 def block(reason):
     sys.stderr.write(
-        "Blocked: " + reason + ". main and develop are protected; "
-        "push a feature branch and open a pull request instead.\n")
+        "Blocked: " + reason + ". develop and main are protected; commit and push on a "
+        "feature/<name> or fix/<name> branch and open a PR into develop.\n")
     sys.exit(2)
 
 def branch_of(ref):
@@ -35,7 +35,12 @@ def current_branch(directory):
     except Exception:
         return ""
 
-# Split compound commands, then inspect each git invocation.
+# Branch switched to earlier in this same command, keyed by directory.
+switched = {}
+
+def branch_in(directory):
+    return switched.get(directory) or current_branch(directory)
+
 for segment in re.split(r"&&|\|\||;|\||\n", command):
     try:
         words = shlex.split(segment)
@@ -53,14 +58,36 @@ for segment in re.split(r"&&|\|\||;|\||\n", command):
             i += 2
         else:
             i += 1
-    if i >= len(args) or args[i] != "push":
+    if i >= len(args):
         continue
-    push_args = args[i + 1:]
-    if any(a in ("--all", "--mirror") for a in push_args):
+    sub, rest = args[i], args[i + 1:]
+
+    if sub in ("checkout", "switch"):
+        creating = ("-b", "-B") if sub == "checkout" else ("-c", "-C", "--create", "--force-create")
+        names = [a for a in rest if not a.startswith("-")]
+        if "--" in rest:
+            pass  # `git checkout <tree> -- <paths>` restores files, it does not switch
+        elif any(a in creating for a in rest):
+            idx = next(k for k, a in enumerate(rest) if a in creating)
+            if idx + 1 < len(rest):
+                switched[directory] = rest[idx + 1]
+        elif names:
+            switched[directory] = names[0]
+        continue
+
+    if sub == "commit":
+        branch = branch_in(directory)
+        if branch in PROTECTED:
+            block("git commit on " + branch)
+        continue
+
+    if sub != "push":
+        continue
+    if any(a in ("--all", "--mirror") for a in rest):
         block("git push --all/--mirror would update protected branches")
     takes_value = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
     positional, skip = [], False
-    for a in push_args:
+    for a in rest:
         if skip:
             skip = False
         elif a in takes_value:
@@ -72,7 +99,7 @@ for segment in re.split(r"&&|\|\||;|\||\n", command):
         if branch_of(ref) in PROTECTED:
             block("git push targets " + branch_of(ref))
     if not refspecs:
-        branch = current_branch(directory)
+        branch = branch_in(directory)
         if branch in PROTECTED:
             block("git push from " + branch + " would push " + branch)
 sys.exit(0)

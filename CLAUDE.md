@@ -84,11 +84,15 @@ cd .. && python3 scripts/check_ios_coverage.py ios/build/UITests.xcresult 80 --s
 python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 ```
 
-## Git
-- `main` and `develop` are protected by a GitHub ruleset (PR required, no bypass), and a PreToolUse hook (`.claude/hooks/block-protected-push.sh`) blocks direct pushes to them. Work on a branch and open a PR.
+## Git and pull requests
+
+- Branch from `develop` as `feature/<name>` or `fix/<name>`, and open PRs against `develop`; `main` takes changes from `develop` by PR. A PreToolUse hook (`.claude/hooks/block-protected-branch.sh`) blocks commits and pushes on `develop`/`main`. On GitHub, the rulesets "Protect develop" and "Protect main" also require a PR with passing `Unit tests` and `UI tests` checks, and block force pushes and deletion. `develop` takes squash or rebase merges (linear history); `main` takes merge commits only, so `develop` → `main` PRs keep both branches' history joined.
+- Commit subjects: imperative, sentence case, no trailing period, ≤72 chars (e.g. "Add stubbed UI tests and CI").
+- Before opening a PR: build with no Swift or Kotlin warnings and a clean Android lint, run both platforms' unit and UI test suites, and run the coverage gates: `scripts/check_ios_coverage.py` on each iOS result bundle, and `koverVerify` plus `uiCoverageVerify` on Android (see Commands).
+- One logical change per PR.
 
 ## Coverage gates (never lower 80% silently)
-- CI enforces both gates: `.github/workflows/ios.yml` (one `build-test` job: unit + UI tests, both gates) and `android.yml` (`build-test`: lint, tests, overall gate; `ui-tests`: emulator flows + UI-only gate).
+- CI enforces both gates in `.github/workflows/ci.yml`. A `changes` job picks the platforms a change touches; `ios-unit`/`android-unit` (lint, tests, overall gate) feed the required `Unit tests` check, and `ios-ui`/`android-ui` (UI flows, UI-only gate; `ios-ui` also merges bundles for the iOS overall gate) feed `UI tests`. Skipped platforms count as passing.
 - **Overall, ≥80% line coverage, all layers.**
   - Android: Kover is aggregated in the **root** project (`android/build.gradle.kts`, `kover(project(":domain"|":data"|":app"))`).
     - Kover's total variant skips Android build variants. Every module therefore adds a custom `all` variant (`jvm` for domain/data, `debug` for app), and the root `koverVerify` / `koverHtmlReport` depend on `koverVerifyAll` / `koverHtmlReportAll`.

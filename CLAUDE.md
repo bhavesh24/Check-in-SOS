@@ -86,7 +86,7 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 
 ## Git and pull requests
 
-- Branch from `develop` as `feature/<name>` or `fix/<name>`, and open PRs against `develop`; `main` takes changes from `develop` by PR. A PreToolUse hook (`.claude/hooks/block-protected-branch.sh`) blocks commits and pushes on `develop`/`main`. On GitHub, the ruleset "Protect develop and main" also requires a PR with passing `Unit tests` and `UI tests` checks, and blocks force pushes and deletion.
+- Branch from `develop` as `feature/<name>` or `fix/<name>`, and open PRs against `develop`; `main` takes changes from `develop` by PR. A PreToolUse hook (`.claude/hooks/block-protected-branch.sh`) blocks commits and pushes on `develop`/`main`. On GitHub, the rulesets "Protect develop" and "Protect main" also require a PR with passing `Unit tests` and `UI tests` checks, and block force pushes and deletion. `develop` takes squash or rebase merges (linear history); `main` takes merge commits only, so `develop` → `main` PRs keep both branches' history joined.
 - Commit subjects: imperative, sentence case, no trailing period, ≤72 chars (e.g. "Add stubbed UI tests and CI").
 - Before opening a PR: build with no Swift or Kotlin warnings and a clean Android lint, run both platforms' unit and UI test suites, and run the coverage gates: `scripts/check_ios_coverage.py` on each iOS result bundle, and `koverVerify` plus `uiCoverageVerify` on Android (see Commands).
 - One logical change per PR.

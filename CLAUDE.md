@@ -84,6 +84,9 @@ cd .. && python3 scripts/check_ios_coverage.py ios/build/UITests.xcresult 80 --s
 python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 ```
 
+## Git
+- `main` and `develop` are protected by a GitHub ruleset (PR required, no bypass), and a PreToolUse hook (`.claude/hooks/block-protected-push.sh`) blocks direct pushes to them. Work on a branch and open a PR.
+
 ## Coverage gates (never lower 80% silently)
 - CI enforces both gates: `.github/workflows/ios.yml` (one `build-test` job: unit + UI tests, both gates) and `android.yml` (`build-test`: lint, tests, overall gate; `ui-tests`: emulator flows + UI-only gate).
 - **Overall, ≥80% line coverage, all layers.**

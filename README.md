@@ -162,8 +162,8 @@ and `main`:
 - `android-ui` (Ubuntu + KVM, API 34 emulator via `reactivecircus/android-emulator-runner`):
   `connectedDebugAndroidTest createDebugAndroidTestCoverageReport uiCoverageVerify`. Uploads the
   instrumented test reports and the JaCoCo report.
-- **`Unit tests`** and **`UI tests`** are the two checks the "Protect develop and main" ruleset
-  requires. Each passes when its platform jobs passed or were skipped, and fails if any of them (or
+- **`Unit tests`** and **`UI tests`** are the two checks the "Protect develop" and "Protect main"
+  rulesets require. Each passes when its platform jobs passed or were skipped, and fails if any of them (or
   `changes`) failed or was cancelled, so docs-only PRs aren't blocked.
 
 GitHub Actions is free for public repositories. Private repositories get a monthly minutes allowance,

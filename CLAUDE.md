@@ -14,7 +14,7 @@ This file holds what you need day to day.
 |---|---|---|---|
 | Domain | `ios/Packages/CheckInCore/Sources/Domain` | `android/domain` (pure Kotlin/JVM) | nothing (Foundation / `java.time` only) |
 | Data | `ios/Packages/CheckInCore/Sources/Data` | `android/data` | Domain |
-| Presentation | `ios/CheckInSOS` app target (phase 2) | `android/app` (phase 3) | Domain; Data **only** in `AppContainer` |
+| Presentation | `ios/CheckInSOS` app target | `android/app` | Domain; Data **only** in `AppContainer` |
 
 Rules:
 - Domain never imports UI frameworks or the Data layer. Repositories are protocols/interfaces in Domain, and Data implements them.
@@ -30,7 +30,7 @@ Rules:
 - **Data:** `MockDataSource` is an in-memory store (a Swift `actor`; a Kotlin class guarded by a `Mutex`) seeded from `MockFixtures`.
   - `MockFixtures.fixedNow` / `FIXED_NOW` = 2026-01-15T09:00:00Z.
   - The current older adult is `oa-1`.
-- **Presentation (phases 2/3):**
+- **Presentation:**
   - One View + ViewModel per screen.
   - On iOS, ViewModels are `@MainActor @Observable` and Views hold them in `@State var viewModel`.
   - On Android, ViewModels are `androidx.lifecycle.ViewModel` subclasses exposing `StateFlow<UiState>`, collected with `collectAsStateWithLifecycle()`.
@@ -73,7 +73,7 @@ xcodebuild test -scheme CheckInCore-Package -destination 'platform=macOS' \
   -enableCodeCoverage YES -resultBundlePath ../../build/CoreTests.xcresult
 cd ../../.. && python3 scripts/check_ios_coverage.py ios/build/CoreTests.xcresult 80
 # App (scheme CheckInSOS also runs the CheckInCore package tests). Local simulator: iPhone 17, iOS 27.0.
-cd ios && xcodegen generate
+cd ios && xcodegen generate   # from ios/project.yml: app, unit-test and UI-test targets + local package
 D='platform=iOS Simulator,name=iPhone 17,OS=27.0'
 xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS -destination "$D" -derivedDataPath build/DerivedData \
   -skip-testing:CheckInSOSUITests -enableCodeCoverage YES -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
@@ -85,6 +85,7 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 ```
 
 ## Coverage gates (never lower 80% silently)
+- CI enforces both gates: `.github/workflows/ios.yml` (one `build-test` job: unit + UI tests, both gates) and `android.yml` (`build-test`: lint, tests, overall gate; `ui-tests`: emulator flows + UI-only gate).
 - **Overall, ≥80% line coverage, all layers.**
   - Android: Kover is aggregated in the **root** project (`android/build.gradle.kts`, `kover(project(":domain"|":data"|":app"))`).
     - Kover's total variant skips Android build variants. Every module therefore adds a custom `all` variant (`jvm` for domain/data, `debug` for app), and the root `koverVerify` / `koverHtmlReport` depend on `koverVerifyAll` / `koverHtmlReportAll`.
@@ -100,28 +101,10 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
   - `#Preview` / `@Preview` (plus the `Previews/` folder on iOS and the `uk.checkinsos.app.previews` package on Android).
   - Test fakes.
   - Every addition must be documented in the README ("Coverage exclusions" table).
-- Current status: iOS overall 98.6% and UI-only presentation 98.4%; Android overall (domain + data + app) 99.7% and UI-only presentation (emulator) 97.4%.
-- Android test counts: 35 ViewModel tests, 3 flow-theme tests, 12 Robolectric screen tests and 20 shared flows (run on both the JVM and the emulator, with ATF), 3 JVM-only landscape/rotation tests, plus the domain and data tests.
-- iOS test counts: 37 ViewModel tests, 3 flow-theme tests, 27 domain, 7 data, and 26 XCUITests (6 of them run `performAccessibilityAudit()`, 3 run in landscape).
-
-## Status
-- [x] **Phase 1, foundation:**
-  - git, `.gitignore`, this file, `docs/screens.md`.
-  - The iOS `CheckInCore` and Android `:domain`/`:data` modules, with tests.
-  - CI (`.github/workflows/ios.yml`, `android.yml`) running unit tests plus the overall gate.
-- [x] **Phase 2, iOS app:**
-  - `ios/project.yml` (XcodeGen; app, unit-test and UI-test targets; local package).
-  - `AppContainer`, `AppRouter`, the design system, and every screen.
-  - ViewModel tests, XCUITest robots and flows, `performAccessibilityAudit()`.
-  - Extend `ios.yml`.
-- [x] **Phase 3, Android app:**
-  - `:app` module (AGP 9 built-in Kotlin plus the `kotlin-compose` plugin; minSdk 26, compile/target 36).
-  - Screens, ViewModel tests, Robolectric screen tests, and `androidTest` flows with ATF checks.
-  - JaCoCo UI gate and the `ui-tests` CI job.
-- [x] **Phase 4, hardening:** coverage exclusions, README, and an end-to-end walkthrough on both platforms.
+- Current coverage figures live in the README's gate table; update them there after a change that moves them.
 
 ## Toolchain (pinned)
-- Gradle 9.4.0 (wrapper), AGP 9.0.1 (built-in Kotlin), Kotlin 2.3.20, Kover 0.9.9, coroutines 1.10.2, JUnit 4 + kotlin-test. Versions live in `android/gradle/libs.versions.toml`.
+- Gradle 9.4.0 (wrapper), AGP 9.0.1 (built-in Kotlin plus the `kotlin-compose` plugin), Kotlin 2.3.20, Kover 0.9.9, coroutines 1.10.2, JUnit 4 + kotlin-test. Versions live in `android/gradle/libs.versions.toml`.
 - Android app: compileSdk/targetSdk 36 and minSdk 26.
   - Libraries: Compose BOM 2026.06.01 (Compose 1.11.4), Navigation 2.9.8, Lifecycle 2.10.0, Robolectric 4.18.1 and JaCoCo 0.8.13.
   - Compose 1.12, Navigation 2.10 and Lifecycle 2.11 need compileSdk 37 plus AGP 9.1, so bump all of these together.

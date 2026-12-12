@@ -118,8 +118,8 @@ Two **80% line-coverage gates** run on each platform. Neither threshold may be l
 
 | Gate | iOS | Android | Current |
 |---|---|---|---|
-| Overall (all tests, all layers) | merged `All.xcresult` + `scripts/check_ios_coverage.py` | Kover `koverVerify` (merged `all` variant: `:domain`, `:data`, `:app` debug) | iOS 99.4%, Android 99.7% |
-| UI tests only, presentation layer | `UITests.xcresult` + `--scope presentation` | JaCoCo `uiCoverageVerify` (emulator) | iOS 98.7%, Android 97.4% |
+| Overall (all tests, all layers) | merged `All.xcresult` + `scripts/check_ios_coverage.py` | Kover `koverVerify` (merged `all` variant: `:domain`, `:data`, `:app` debug) | iOS 98.6%, Android 99.7% |
+| UI tests only, presentation layer | `UITests.xcresult` + `--scope presentation` | JaCoCo `uiCoverageVerify` (emulator) | iOS 98.4%, Android 97.4% |
 
 The exact commands are in [`CLAUDE.md`](CLAUDE.md#commands). In short:
 ```sh

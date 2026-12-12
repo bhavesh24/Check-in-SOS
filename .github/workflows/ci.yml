@@ -1,0 +1,241 @@
+name: CI
+
+# One workflow so the ruleset can require two stable checks, "Unit tests" and "UI tests".
+# `changes` decides which platforms a change touches; platform jobs it doesn't touch are skipped,
+# and the two gate jobs pass when every platform job they need passed or was skipped.
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4 # needed for push events; PRs read the changed files from the API
+
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ios: ['ios/**', 'scripts/check_ios_coverage.py', '.github/workflows/ci.yml']
+            android: ['android/**', '.github/workflows/ci.yml']
+
+  # Package tests on macOS, then the app's unit tests (ViewModels + CheckInCore) with coverage.
+  ios-unit:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fast package tests (macOS)
+        working-directory: ios/Packages/CheckInCore
+        run: swift test
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Newest available iPhone simulator on the runner image.
+      - name: Pick simulator
+        run: &pick-simulator |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in runtimes if "iOS" in k), key=lambda k: [int(p) for p in k.rsplit("iOS-", 1)[1].split("-")])
+          phones = [d for d in runtimes[ios[-1]] if d["name"].startswith("iPhone")]
+          print(phones[0]["udid"])')
+          echo "DESTINATION=platform=iOS Simulator,id=$UDID" >> "$GITHUB_ENV"
+
+      - name: Unit tests (ViewModels + CheckInCore) with coverage
+        run: |
+          xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS \
+            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -skip-testing:CheckInSOSUITests -enableCodeCoverage YES \
+            -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload unit-test result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-xcresult
+          path: ios/build/UnitTests.xcresult
+          if-no-files-found: ignore
+
+  # XCUITest flows + accessibility audit, the UI-only gate, then the merged overall gate.
+  ios-ui:
+    needs: [changes, ios-unit]
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick simulator
+        run: *pick-simulator
+
+      - name: UI tests (XCUITest flows + accessibility audit) with coverage
+        run: |
+          xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS \
+            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:CheckInSOSUITests -enableCodeCoverage YES \
+            -resultBundlePath build/UITests.xcresult CODE_SIGNING_ALLOWED=NO
+
+      - name: UI-test coverage gate (presentation layer >= 80% lines)
+        working-directory: .
+        run: python3 scripts/check_ios_coverage.py ios/build/UITests.xcresult 80 --scope presentation
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-unit-xcresult
+          path: ios/build/UnitTests.xcresult
+
+      - name: Overall coverage gate (all layers >= 80% lines)
+        run: |
+          xcrun xcresulttool merge build/UnitTests.xcresult build/UITests.xcresult --output-path build/All.xcresult
+          cd .. && python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
+
+      - name: Upload result bundles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-xcresult
+          path: ios/build/*.xcresult
+          if-no-files-found: ignore
+
+  # Lint, unit + ViewModel + Robolectric (screens and shared flows) tests, the overall 80% Kover gate
+  # (:domain + :data + :app debug, merged "all" variant) and the debug APK.
+  android-unit:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Lint, tests, overall coverage gate (>= 80% lines), debug APK
+        run: ./gradlew lint test koverVerify koverHtmlReport assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload test, lint and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: |
+            android/**/build/reports/tests/
+            android/app/build/reports/lint-results-*.html
+            android/build/reports/kover/
+          if-no-files-found: ignore
+
+  # End-to-end Compose flows on an emulator with Accessibility Test Framework checks, plus the
+  # UI-tests-only presentation coverage gate (JaCoCo, >= 80% lines).
+  android-ui:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator tests + UI coverage gate
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: android
+          script: ./gradlew connectedDebugAndroidTest createDebugAndroidTestCoverageReport uiCoverageVerify
+
+      - name: Upload instrumented test and JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ui-test-reports
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/reports/jacoco/uiCoverageReport/
+          if-no-files-found: ignore
+
+  # Required checks. Skipped platform jobs count as passing; failed or cancelled ones (including
+  # a failed `changes` job) fail the gate.
+  unit-tests:
+    name: Unit tests
+    needs: [changes, ios-unit, android-unit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All unit-test jobs passed or were skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          ! echo "$RESULTS" | grep -qE '"result": "(failure|cancelled)"'
+
+  ui-tests:
+    name: UI tests
+    needs: [changes, ios-ui, android-ui]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All UI-test jobs passed or were skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          ! echo "$RESULTS" | grep -qE '"result": "(failure|cancelled)"'

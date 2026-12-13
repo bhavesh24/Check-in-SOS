@@ -63,6 +63,14 @@ final class AppContainer {
             olderAdultId: currentOlderAdultId, onSubmitted: onSubmitted, onMissedCheckIn: onMissedCheckIn)
     }
 
+    func makeScore(score: Int, neighbourNotified: Bool, onDone: @escaping () -> Void) -> ScoreViewModel {
+        ScoreViewModel(score: score, neighbourNotified: neighbourNotified, onDone: onDone)
+    }
+
+    func makeNoCheckIn() -> NoCheckInViewModel {
+        NoCheckInViewModel()
+    }
+
     func makeLovedOnes(onSelect: @escaping (String) -> Void) -> LovedOnesViewModel {
         LovedOnesViewModel(getLovedOnes: GetLovedOnes(olderAdults: olderAdults), time: time, timeZone: timeZone,
                            onSelect: onSelect)

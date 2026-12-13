@@ -88,10 +88,10 @@ struct RootView: View {
                 onSubmitted: { router.push(.score(score: $0.score, neighbourNotified: $0.neighbourNotified)) },
                 onMissedCheckIn: { router.push(.noCheckIn) }))
         case let .score(score, neighbourNotified):
-            ScoreView(viewModel: ScoreViewModel(score: score, neighbourNotified: neighbourNotified,
-                                                onDone: router.popToRoot))
+            ScoreView(viewModel: container.makeScore(score: score, neighbourNotified: neighbourNotified,
+                                                     onDone: router.popToRoot))
         case .noCheckIn:
-            NoCheckInView(viewModel: NoCheckInViewModel())
+            NoCheckInView(viewModel: container.makeNoCheckIn())
 
         case .lovedOnes:
             LovedOnesView(viewModel: container.makeLovedOnes { router.push(.status(olderAdultId: $0)) })

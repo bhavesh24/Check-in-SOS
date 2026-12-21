@@ -27,6 +27,8 @@ targets:
     platform: iOS
     sources:
       - path: CheckInSOS
+        excludes:
+          - "**/*.md"   # architecture docs live beside the code; keep them out of the app bundle
     dependencies:
       - package: CheckInCore
         product: Domain

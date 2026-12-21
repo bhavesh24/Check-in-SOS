@@ -1,5 +1,7 @@
 # Check-in SOS
 
+[![CI](https://github.com/bhavesh24/Check-in-SOS/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/bhavesh24/Check-in-SOS/actions/workflows/ci.yml?query=branch%3Adevelop)
+
 Two native apps built from one design: **iOS** (SwiftUI) and **Android** (Jetpack Compose). Check-in SOS
 lets an older adult do a daily wellbeing check-in. A low score, or a missed check-in, alerts their
 neighbour, who can escalate to emergency services. Family members follow a timeline, and hospitals

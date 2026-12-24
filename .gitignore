@@ -26,3 +26,6 @@ captures/
 
 # Large local binaries
 *.pdf
+
+# Claude Code (machine-specific settings)
+.claude/settings.local.json

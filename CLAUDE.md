@@ -72,9 +72,9 @@ cd ios/Packages/CheckInCore && swift test                      # fast local loop
 xcodebuild test -scheme CheckInCore-Package -destination 'platform=macOS' \
   -enableCodeCoverage YES -resultBundlePath ../../build/CoreTests.xcresult
 cd ../../.. && python3 scripts/check_ios_coverage.py ios/build/CoreTests.xcresult 80
-# App (scheme CheckInSOS also runs the CheckInCore package tests). Local simulator: iPhone 17, iOS 27.0.
+# App (scheme CheckInSOS also runs the CheckInCore package tests). Local simulator: iPhone 17, iOS 27.3.
 cd ios && xcodegen generate   # from ios/project.yml: app, unit-test and UI-test targets + local package
-D='platform=iOS Simulator,name=iPhone 17,OS=27.0'
+D='platform=iOS Simulator,name=iPhone 17,OS=27.3'
 xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS -destination "$D" -derivedDataPath build/DerivedData \
   -skip-testing:CheckInSOSUITests -enableCodeCoverage YES -resultBundlePath build/UnitTests.xcresult CODE_SIGNING_ALLOWED=NO
 xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS -destination "$D" -derivedDataPath build/DerivedData \
@@ -90,6 +90,12 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 - Commit subjects: imperative, sentence case, no trailing period, ≤72 chars (e.g. "Add stubbed UI tests and CI").
 - Before opening a PR: build with no Swift or Kotlin warnings and a clean Android lint, run both platforms' unit and UI test suites, and run the coverage gates: `scripts/check_ios_coverage.py` on each iOS result bundle, and `koverVerify` plus `uiCoverageVerify` on Android (see Commands).
 - One logical change per PR.
+
+## Stop hook (unit tests)
+- `.claude/hooks/run-tests-on-stop.py` runs when Claude ends a turn. If files under `ios/` or `android/` (other than `*.md`) changed, it runs that platform's unit tests: `swift test` plus the app's unit tests on a simulator, or `./gradlew test`. UI tests and coverage gates are not included.
+- A failure blocks the turn, up to 3 times per prompt; after that the turn ends with a warning. Fix the source, never the tests.
+- A missing toolchain only warns. Android needs a JDK 17+: set `JAVA_HOME` under `env` in `.claude/settings.local.json` (git-ignored).
+- Logs are in `<git-dir>/claude-stop-tests/`.
 
 ## Coverage gates (never lower 80% silently)
 - CI enforces both gates in `.github/workflows/ci.yml`. A `changes` job picks the platforms a change touches; `ios-unit`/`android-unit` (lint, tests, overall gate) feed the required `Unit tests` check, and `ios-ui`/`android-ui` (UI flows, UI-only gate; `ios-ui` also merges bundles for the iOS overall gate) feed `UI tests`. Skipped platforms count as passing.

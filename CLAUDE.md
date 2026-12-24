@@ -61,7 +61,8 @@ Rules:
 Android (use Android Studio's JBR; CI uses Temurin 17):
 ```sh
 # Set JAVA_HOME to a JDK 17+ (Android Studio's bundled JBR works)
-cd android && ./gradlew test koverVerify koverHtmlReport      ./gradlew lint assembleDebug
+cd android && ./gradlew test koverVerify koverHtmlReport
+./gradlew lint assembleDebug
 # Emulator (local AVD Pixel_6, API 36; CI uses API 34): end-to-end flows with ATF checks + UI-only gate
 $ANDROID_HOME/emulator/emulator -avd Pixel_6 -no-window -no-audio &   # wait for sys.boot_completed
 ./gradlew connectedDebugAndroidTest createDebugAndroidTestCoverageReport uiCoverageVerify
@@ -88,12 +89,12 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
 
 - Branch from `develop` as `feature/<name>` or `fix/<name>`, and open PRs against `develop`; `main` takes changes from `develop` by PR. A PreToolUse hook (`.claude/hooks/block-protected-branch.sh`) blocks commits and pushes on `develop`/`main`. On GitHub, the rulesets "Protect develop" and "Protect main" also require a PR with passing `Unit tests` and `UI tests` checks, and block force pushes and deletion. `develop` takes squash or rebase merges (linear history); `main` takes merge commits only, so `develop` → `main` PRs keep both branches' history joined.
 - Commit subjects: imperative, sentence case, no trailing period, ≤72 chars (e.g. "Add stubbed UI tests and CI").
-- Before opening a PR: build with no Swift or Kotlin warnings and a clean Android lint, run both platforms' unit and UI test suites, and run the coverage gates: `scripts/check_ios_coverage.py` on each iOS result bundle, and `koverVerify` plus `uiCoverageVerify` on Android (see Commands).
+- Before opening a PR: build with no Swift or Kotlin warnings and a clean Android lint, run the unit and UI test suites of each platform the change touches, and run those platforms' coverage gates: `scripts/check_ios_coverage.py` on each iOS result bundle, and `koverVerify` plus `uiCoverageVerify` on Android (see Commands).
 - One logical change per PR.
 
 ## Stop hook (unit tests)
 - `.claude/hooks/run-tests-on-stop.py` runs when Claude ends a turn. If files under `ios/` or `android/` (other than `*.md`) changed, it runs that platform's unit tests: `swift test` plus the app's unit tests on a simulator, or `./gradlew test`. UI tests and coverage gates are not included.
-- A failure blocks the turn, up to 3 times per prompt; after that the turn ends with a warning. Fix the source, never the tests.
+- A failure blocks the turn, up to 3 times per prompt; after that the turn ends with a warning. Fix the source. Change a test only when `docs/screens.md` or the user's request changes the behaviour it checks.
 - A missing toolchain only warns. Android needs a JDK 17+: set `JAVA_HOME` under `env` in `.claude/settings.local.json` (git-ignored).
 - Logs are in `<git-dir>/claude-stop-tests/`.
 
@@ -107,9 +108,9 @@ python3 scripts/check_ios_coverage.py ios/build/All.xcresult 80
   - iOS: `--scope presentation`, covering `Features/`, `DesignSystem/` and `App/AppRouter.swift`.
   - Android: JaCoCo `uiCoverageVerify` over `feature.**`, `designsystem.**` and `navigation.**` (`app/build.gradle.kts`; report in `app/build/reports/jacoco/uiCoverageReport`).
     - Robots and flows live in `app/src/sharedTest` and are compiled into both `test` (Robolectric, which counts for Kover) and `androidTest` (emulator, JaCoCo and ATF).
-- **Exclusions** (keep these lists in sync: `EXCLUDED_FILES` in the script, and `kover { reports { filters } }`):
+- **Exclusions** (keep these lists in sync: `EXCLUDED_FILES` and `EXCLUDED_PATH_PARTS` in the script, `kover { reports { filters } }` in `android/build.gradle.kts`, and `uiCoverageClasses` in `android/app/build.gradle.kts`):
   - The app entry point (`CheckInSOSApp`, `MainActivity`).
-  - Compose-generated `*ComposableSingletons*` classes (Android).
+  - Compiler-generated classes (Android): `*ComposableSingletons*`, plus `*$inlined*` in the UI-only gate.
   - `AppContainer`.
   - `#Preview` / `@Preview` (plus the `Previews/` folder on iOS and the `uk.checkinsos.app.previews` package on Android).
   - Test fakes.

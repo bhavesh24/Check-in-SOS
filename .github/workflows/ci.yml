@@ -100,6 +100,11 @@ jobs:
       - name: Pick simulator
         run: *pick-simulator
 
+      # In its first few minutes a freshly booted simulator can stall for long enough to time out an
+      # accessibility audit. Boot it now so that it settles while the app builds.
+      - name: Boot simulator
+        run: xcrun simctl boot "${DESTINATION##*id=}"
+
       - name: UI tests (XCUITest flows + accessibility audit) with coverage
         run: |
           xcodebuild test -project CheckInSOS.xcodeproj -scheme CheckInSOS \

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Host activity of the Compose UI tests (declared by ui-test-manifest). The tests set its content once,
+             so a relaunch leaves it empty: "No compose hierarchies found". A freshly booted emulator still
+             changes its resource paths and UI mode, so the activity handles those changes without relaunching. -->
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:configChanges="assetsPaths|uiMode" />
+    </application>
+</manifest>

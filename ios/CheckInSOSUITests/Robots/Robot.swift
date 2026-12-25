@@ -83,22 +83,41 @@ class Robot {
     /// (`actionBar`) is sampled against the bar's pixels, so only that false contrast hit is ignored. Elements
     /// inside the bar, or wholly above or below its top edge, are still audited.
     func audit(ignoringCutByBar: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
-        // Content scrolled under the translucent navigation bar would fail contrast, so audit from the top.
+        do {
+            do {
+                try auditFromTop(ignoringCutByBar: ignoringCutByBar)
+            } catch let error as NSError where Self.isAuditTimeout(error) {
+                // A freshly booted CI simulator can stall for 20-40 s. The audit then gives up without a
+                // result, so run it once more. Issues it finds, and a second timeout, still fail the test.
+                // The pause matters: straight after a timeout, the audit reports issues that aren't there.
+                XCTContext.runActivity(named: "Accessibility audit timed out; running it once more") { _ in }
+                Thread.sleep(forTimeInterval: 10)
+                try auditFromTop(ignoringCutByBar: ignoringCutByBar)
+            }
+        } catch {
+            XCTFail("Accessibility audit failed: \(error)", file: file, line: line)
+        }
+    }
+
+    /// Content scrolled under the translucent navigation bar would fail contrast, so audit from the top.
+    /// The swipes also wait for the app to be idle.
+    private func auditFromTop(ignoringCutByBar: Bool) throws {
         let scrollView = app.scrollViews.firstMatch
         if scrollView.exists {
             scrollView.swipeDown(velocity: .fast)
             scrollView.swipeDown(velocity: .fast)
         }
-        do {
-            try app.performAccessibilityAudit { [self] issue in
-                guard ignoringCutByBar, issue.auditType == .contrast, let issueElement = issue.element else { return false }
-                let bar = element("actionBar")
-                guard bar.exists else { return false }
-                let edge = bar.frame.minY, frame = issueElement.frame
-                return frame.minY < edge && frame.maxY > edge
-            }
-        } catch {
-            XCTFail("Accessibility audit failed: \(error)", file: file, line: line)
+        try app.performAccessibilityAudit { [self] issue in
+            guard ignoringCutByBar, issue.auditType == .contrast, let issueElement = issue.element else { return false }
+            let bar = element("actionBar")
+            guard bar.exists else { return false }
+            let edge = bar.frame.minY, frame = issueElement.frame
+            return frame.minY < edge && frame.maxY > edge
         }
+    }
+
+    /// "Audit failed to complete in time": the audit produced no result, as opposed to finding an issue.
+    private static func isAuditTimeout(_ error: NSError) -> Bool {
+        error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56
     }
 }
